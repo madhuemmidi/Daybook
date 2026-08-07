@@ -63,7 +63,7 @@
   }).join("");
 
   /* ------------------------------- routing ------------------------------- */
-  var views = ["landing", "auth", "today", "history"];
+  var views = ["landing", "auth", "today", "history", "trends"];
 
   function currentRoute() {
     var hash = (location.hash || "").replace(/^#\/?/, "").split("?")[0];
@@ -75,7 +75,7 @@
     var route = currentRoute();
 
     // Auth gates.
-    if (!state.user && (route === "today" || route === "history")) {
+    if (!state.user && (route === "today" || route === "history" || route === "trends")) {
       location.hash = "#/auth";
       return;
     }
@@ -98,11 +98,13 @@
     document.title =
       route === "today" ? "Today's check-in — Daybook"
       : route === "history" ? "History — Daybook"
+      : route === "trends" ? "Monthly trends — Daybook"
       : route === "auth" ? "Sign in — Daybook"
       : "Daybook — Track Workouts, Journaling, Spending & Job Applications";
 
     if (route === "today") loadEntry();
     if (route === "history") loadHistory();
+    if (route === "trends") loadTrends();
   }
 
   window.addEventListener("hashchange", render);
@@ -192,7 +194,6 @@
   ];
 
   $("entry-date").value = todayISO();
-  $("entry-date").max = todayISO();
   $("entry-date").addEventListener("change", loadEntry);
 
   function clearForm() {
@@ -287,8 +288,10 @@
       return (
         '<article class="paper entry"><div class="entry-head"><span class="entry-date">' +
         esc(prettyDate(row.entry_date, { weekday: "short", month: "long", day: "numeric", year: "numeric" })) +
-        '</span><button class="btn btn-ghost btn-sm delete-btn" data-delete="' + esc(row.entry_date) +
-        '">Delete</button></div>' +
+        '</span><span class="entry-actions">' +
+        '<button class="btn btn-outline btn-sm edit-btn" data-edit="' + esc(row.entry_date) + '">Edit</button>' +
+        '<button class="btn btn-ghost btn-sm delete-btn" data-delete="' + esc(row.entry_date) + '">Delete</button>' +
+        '</span></div>' +
         (pairs.length
           ? '<dl class="entry-grid">' + pairs.map(function (pair) {
               return "<div><dt>" + esc(pair[0]) + "</dt><dd>" + esc(pair[1]) + "</dd></div>";
@@ -300,6 +303,13 @@
   }
 
   $("history-list").addEventListener("click", async function (event) {
+    var editBtn = event.target.closest("[data-edit]");
+    if (editBtn) {
+      $("entry-date").value = editBtn.dataset.edit;
+      location.hash = "#/today";
+      if (currentRoute() === "today") loadEntry();
+      return;
+    }
     var button = event.target.closest("[data-delete]");
     if (!button) return;
     var date = button.dataset.delete;
@@ -309,6 +319,113 @@
     toast("Entry deleted");
     loadHistory();
   });
+
+
+  /* ------------------------------- trends -------------------------------- */
+  var METRICS = [
+    { key: "workout_minutes", title: "Workout minutes", unit: "min", sum: true },
+    { key: "journal_minutes", title: "Journaling minutes", unit: "min", sum: true },
+    { key: "calories", title: "Calories", unit: "kcal", sum: false },
+    { key: "money_spent", title: "Money spent", unit: "", sum: true },
+    { key: "job_applications", title: "Job applications", unit: "", sum: true }
+  ];
+
+  function monthISO() { return todayISO().slice(0, 7); }
+
+  $("trend-month").value = monthISO();
+  $("trend-month").addEventListener("change", loadTrends);
+
+  function daysInMonth(month) {
+    var parts = month.split("-");
+    return new Date(Number(parts[0]), Number(parts[1]), 0).getDate();
+  }
+
+  function niceMax(value) {
+    if (value <= 0) return 1;
+    var mag = Math.pow(10, Math.floor(Math.log10(value)));
+    var steps = [1, 2, 2.5, 5, 10];
+    for (var i = 0; i < steps.length; i++) {
+      if (value <= steps[i] * mag) return steps[i] * mag;
+    }
+    return 10 * mag;
+  }
+
+  function fmt(value) {
+    return Math.round(value * 100) / 100;
+  }
+
+  function chartSVG(values, days, max) {
+    var W = 720, H = 200, padL = 34, padR = 8, padT = 10, padB = 22;
+    var innerW = W - padL - padR, innerH = H - padT - padB;
+    var step = innerW / days;
+    var svg = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" preserveAspectRatio="none">';
+
+    for (var t = 0; t <= 4; t++) {
+      var y = padT + (innerH * t) / 4;
+      var label = fmt(max - (max * t) / 4);
+      svg += '<line class="grid-line" x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '"/>';
+      svg += '<text class="axis-text" x="' + (padL - 5) + '" y="' + (y + 3) + '" text-anchor="end">' + label + "</text>";
+    }
+
+    for (var d = 0; d < days; d++) {
+      var v = values[d] || 0;
+      var h = max > 0 ? (v / max) * innerH : 0;
+      var bw = Math.max(step - 2.5, 1.5);
+      var x = padL + d * step + (step - bw) / 2;
+      if (v > 0) {
+        svg += '<rect class="bar" x="' + x.toFixed(2) + '" y="' + (padT + innerH - h).toFixed(2) +
+          '" width="' + bw.toFixed(2) + '" height="' + h.toFixed(2) + '" rx="1.5"><title>Day ' +
+          (d + 1) + ": " + fmt(v) + "</title></rect>";
+      }
+      if (d === 0 || (d + 1) % 5 === 0 || d === days - 1) {
+        svg += '<text class="axis-text" x="' + (padL + d * step + step / 2).toFixed(2) + '" y="' +
+          (H - 7) + '" text-anchor="middle">' + (d + 1) + "</text>";
+      }
+    }
+    return svg + "</svg>";
+  }
+
+  async function loadTrends() {
+    var month = $("trend-month").value || monthISO();
+    var days = daysInMonth(month);
+    var start = month + "-01";
+    var end = month + "-" + String(days).padStart(2, "0");
+    $("trends-heading").textContent = new Date(start + "T00:00:00")
+      .toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    $("charts").innerHTML = '<p class="muted small">Loading…</p>';
+
+    var res = await db.from("daily_entries").select("*")
+      .gte("entry_date", start).lte("entry_date", end).order("entry_date", { ascending: true });
+    if (res.error) {
+      $("charts").innerHTML = '<p class="msg error">' + esc(res.error.message) + "</p>";
+      return;
+    }
+    var rows = res.data || [];
+    if (!rows.length) {
+      $("charts").innerHTML =
+        '<div class="paper entry"><p class="muted">Nothing logged this month yet. Add a <a href="#/today">check-in</a> and the graphs fill in.</p></div>';
+      return;
+    }
+
+    $("charts").innerHTML = METRICS.map(function (m) {
+      var values = new Array(days).fill(0);
+      rows.forEach(function (row) {
+        var day = Number(row.entry_date.slice(8, 10));
+        values[day - 1] = Number(row[m.key] || 0);
+      });
+      var loggedDays = values.filter(function (v) { return v > 0; }).length;
+      var total = values.reduce(function (s, v) { return s + v; }, 0);
+      var max = niceMax(Math.max.apply(null, values));
+      var meta = m.sum
+        ? "Total " + fmt(total) + (m.unit ? " " + m.unit : "") + " · avg " +
+          fmt(loggedDays ? total / loggedDays : 0) + "/logged day"
+        : "Avg " + fmt(loggedDays ? total / loggedDays : 0) + (m.unit ? " " + m.unit : "") +
+          " across " + loggedDays + " logged day" + (loggedDays === 1 ? "" : "s");
+      return '<section class="paper chart"><div class="chart-head"><span class="chart-title">' +
+        esc(m.title) + '</span><span class="chart-meta">' + esc(meta) + "</span></div>" +
+        chartSVG(values, days, max) + "</section>";
+    }).join("");
+  }
 
   /* ------------------------------ bootstrap ------------------------------ */
   setAuthMode("signin");

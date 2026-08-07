@@ -28,6 +28,7 @@
         <nav class="nav">
           <a href="#/today" data-nav="today">Today</a>
           <a href="#/history" data-nav="history">History</a>
+          <a href="#/trends" data-nav="trends">Trends</a>
         </nav>
         <div class="header-right">
           <span id="user-email" class="user-email"></span>
@@ -41,12 +42,12 @@
       <section id="view-landing" class="view wrap-lg hidden">
         <p class="eyebrow">Daybook</p>
         <h1 class="hero-title">
-          Track everything you're trying to
-          <em> keep up with.</em>
+          One quiet page a day for
+          <em>everything you're trying to keep up with.</em>
         </h1>
         <p class="lede">
-          Fill in a single check-in each evening how you moved, what you ate, what you spent, how
-          long you journaled, how many applications you sent and watch the streaks build up.
+          Fill in a single check-in each evening — how you moved, what you ate, what you spent, how
+          long you journaled, how many applications you sent — and watch the streaks build up.
         </p>
         <div class="row gap">
           <a class="btn btn-primary btn-lg" href="#/auth">Start tracking</a>
@@ -54,7 +55,7 @@
         </div>
         <div class="grid-2 mt-xl" id="tracker-grid"></div>
         <p class="muted small mt-xl">
-         Great for tracking
+          Private by default — every account only ever sees its own entries.
         </p>
       </section>
 
@@ -208,6 +209,21 @@ Call mom"></textarea>
         </form>
       </section>
 
+      <!-- ============ Trends ============ -->
+      <section id="view-trends" class="view wrap-md hidden">
+        <div class="row between end wrapgap">
+          <div>
+            <p class="eyebrow">Monthly view</p>
+            <h1 class="mt-sm" id="trends-heading">Trends</h1>
+          </div>
+          <div class="field w-date">
+            <label for="trend-month">Month</label>
+            <input id="trend-month" type="month" />
+          </div>
+        </div>
+        <div class="stack mt-lg" id="charts"></div>
+      </section>
+
       <!-- ============ History ============ -->
       <section id="view-history" class="view wrap-md hidden">
         <p class="eyebrow">Looking back</p>
@@ -219,7 +235,8 @@ Call mom"></textarea>
 
     <footer class="footer">
       <p>
-        Built by Madhuri Emmidi
+        Daybook — built by me with the help of AI. Originally prototyped with
+        <a href="https://lovable.dev" target="_blank" rel="noopener">Lovable</a>.
       </p>
     </footer>
 
